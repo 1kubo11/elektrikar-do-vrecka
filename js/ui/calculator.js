@@ -9,6 +9,7 @@ import { esc, fieldNum, fieldSelect, segmented, details, toast } from './dom.js'
 import { renderResult, resultToText } from './result.js';
 import { methodIcon } from './methodIcons.js';
 import { modeA, modeB, modeC, modeD } from '../calc/design.js';
+import { FOOTNOTE_TEXT } from '../calc/ampacity.js';
 import { CROSS_SECTIONS, fmt } from '../calc/core.js';
 import { DATASETS, dsDropLimit } from '../data/norms.js';
 import { CABLES } from '../data/cables.js';
@@ -240,7 +241,11 @@ function formSimple() {
   </div>`;
 
   const circ = S.circuits === '' ? '1' : String(S.circuits);
-  const tempOpts = [{ v: '', t: 'Bežná (do 30 °C)' }, { v: '40', t: 'Teplo (do 40 °C)' }, { v: '50', t: 'Horúco (do 50 °C)' }];
+  const de = store.getCountry() === 'DE';
+  /* v Nemecku je „bežná“ teplota 25 °C — tak počíta nemecká tabuľka ističov (DIN VDE 0298-4) */
+  const tempOpts = de
+    ? [{ v: '', t: 'Bežná (25 °C)' }, { v: '30', t: 'Teplejšie (do 30 °C)' }, { v: '40', t: 'Teplo (do 40 °C)' }, { v: '50', t: 'Horúco (do 50 °C)' }]
+    : [{ v: '', t: 'Bežná (do 30 °C)' }, { v: '40', t: 'Teplo (do 40 °C)' }, { v: '50', t: 'Horúco (do 50 °C)' }];
   if (S.ambient !== '' && !tempOpts.some((o) => o.v === String(S.ambient))) tempOpts.push({ v: S.ambient, t: `${S.ambient} °C` });
 
   const more = details('Ďalšie možnosti', `<div class="grid">
@@ -251,7 +256,7 @@ function formSimple() {
       options: [1, 2, 3, 4, 5, 6].map((n) => ({ v: n, t: n === 1 ? '1 — ide sám' : `${n} káble spolu` })),
       hint: 'Káble vo zväzku sa navzájom ohrievajú a unesú menej.' })}
     ${isGround() ? '' : fieldSelect({ name: 'ambient', label: 'Aká je tam teplota?', value: S.ambient, options: tempOpts,
-      hint: 'Napr. povala v lete alebo kotolňa = teplo.' })}
+      hint: de ? 'Bežná = ako v nemeckej tabuľke ističov. Povala v lete alebo kotolňa = teplo.' : 'Napr. povala v lete alebo kotolňa = teplo.' })}
   </div>`);
 
   return `
@@ -343,7 +348,7 @@ function formDetail() {
   <div class="grid">
     ${fieldNum({ name: 'ambient', label: isGround() ? 'Teplota zeme' : 'Teplota okolia',
       de: isGround() ? 'Erdtemperatur' : 'Umgebungstemperatur',
-      value: S.ambient, unit: '°C', placeholder: isGround() ? '20' : '30',
+      value: S.ambient, unit: '°C', placeholder: isGround() ? '20' : (store.getCountry() === 'DE' ? '25' : '30'),
       hint: 'Nezadané = referenčná teplota tabuľky' })}
     ${fieldNum({ name: 'circuits', label: 'Počet súbežných obvodov', de: 'Anzahl Stromkreise', value: S.circuits, placeholder: '1' })}
     ${fieldSelect({ name: 'loadedCores', label: 'Počet zaťažených žíl', de: 'belastete Adern', value: S.loadedCores, options: [
@@ -411,7 +416,20 @@ function bind(root, ctx) {
     b.addEventListener('click', () => { S.method = b.dataset.method; rerender(); });
   });
   root.querySelectorAll('[data-place]').forEach((b) => {
-    b.addEventListener('click', () => { S.method = b.dataset.place; rerender(); });
+    b.addEventListener('click', () => {
+      S.method = b.dataset.place;
+      /* keď zvolený kábel na toto miesto nepatrí, vyber vhodný sám a povedz to */
+      const cur = simpleCable();
+      if (!cur.where.includes(S.method)) {
+        const next = cableOptions().map((o) => SIMPLE_CABLES.find((c) => c.id === o.v))
+          .find((c) => c.where.includes(S.method) && c.mat === cur.mat && !c.single);
+        if (next) {
+          S.simpleCable = next.id;
+          toast(`${cur.name} sem nepatrí — zmenil som kábel na ${next.name}.`);
+        }
+      }
+      rerender();
+    });
   });
   root.querySelectorAll('[data-preset]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -600,6 +618,10 @@ function recompute(root, ctx) {
 
 /* ───────── jednoduché odpovede ───────── */
 
+function footWarn(foot) {
+  return foot ? `<p class="answer-warn">${esc(FOOTNOTE_TEXT[foot])}</p>` : '';
+}
+
 function alNote() {
   return simpleMat() === 'Al'
     ? '<p class="answer-warn">Hliník: len do svoriek určených na hliník a dotiahnuť momentom od výrobcu. Nikdy nespájaj priamo s meďou.</p>'
@@ -628,6 +650,7 @@ function answerA(r, inputs, maxLen) {
       ${fact('Úbytok napätia', `${fmt(c.dropPercent, 1)} % · ${fmt(c.dropVolts, 1)} V`)}
       ${maxLen !== undefined ? fact('Najďalej by šlo', `${fmt(Math.max(0, maxLen), 0)} m`) : ''}
     </dl>
+    ${footWarn(c.foot)}
     ${alNote()}
     ${cableInfo()}
   </div>`;
@@ -643,6 +666,8 @@ function answerB(r) {
       ${fact('Kábel unesie', `${fmt(r.iz, 0)} A`)}
       ${fact('Čo sa naň zapojí', `do ${fmt(((simplePhases() === 3 ? Math.sqrt(3) * 400 : 230) * r.In) / 1000, 1)} kW`)}
     </dl>
+    ${r.In > 16 ? `<p class="answer-note">Ak sú na obvode zásuvky, daj najviac <b>${esc(simpleDevice())}16</b> — zásuvky sú na 16 A.</p>` : ''}
+    ${footWarn(r.foot)}
     ${alNote()}
     ${cableInfo()}
   </div>`;
@@ -722,7 +747,7 @@ function quickTable(r, detail) {
       <div class="answer-title">${esc(simpleCable().name)} · ${simplePhases() === 3 ? '5 žíl, 3 fázy' : '3 žily, 1 fáza'}</div>
       <div class="table-wrap">
         <table class="tbl big">
-          <thead><tr><th>Kábel</th><th>Unesie</th><th>Istič</th><th>Najďalej</th></tr></thead>
+          <thead><tr><th>Kábel</th><th>Unesie</th><th>Istič najviac</th><th>Najďalej</th></tr></thead>
           <tbody>
           ${rows.map((x) => `<tr>
             <td><b>${comma(x.S)}</b> mm²</td>
@@ -733,8 +758,12 @@ function quickTable(r, detail) {
           </tbody>
         </table>
       </div>
-      <p class="muted small">Dĺžka platí pre najväčší istič v riadku pri plnom zaťažení. Pri menšom odbere môžeš ísť ďalej.
-        „Nevyjde“ znamená, že taký veľký istič by v bežnej sieti pri poruche nevypol včas — treba poistky alebo zmerať sieť.</p>
+      <ul class="tbl-notes">
+        <li><b>Zásuvky</b> istíš najviac na 16 A, aj keď kábel unesie viac — zásuvky sú na 16 A.</li>
+        ${store.getCountry() === 'DE' && r.rows.some((x) => x.de25) ? '<li>Ističe sú podľa nemeckej tabuľky DIN VDE 0298-4 pre bežných 25 °C, keď kábel ide sám.</li>' : ''}
+        <li><b>Najďalej</b> platí pre najväčší istič v riadku pri plnom zaťažení. Pri menšom odbere môžeš ísť ďalej.</li>
+        ${rows.some((x) => !(x.lengths?.max > 0.5)) ? '<li><b>Nevyjde</b> = taký veľký istič by pri poruche nevypol včas. Na takéto prierezy sa dávajú poistky, alebo treba zmerať sieť.</li>' : ''}
+      </ul>
       ${alNote()}
       ${cableInfo()}
     </div>`;

@@ -588,3 +588,11 @@ form > .grid:empty { display: none; }
 .ds-title { font-family: inherit !important; }
 .ds-meta code { font-size: 11px; }
 .soft-note a, .used-with a { font-weight: 700; }
+
+/* v1.4 — jednoduchší výsledok */
+.res-sum { margin: 2px 0 0; font-size: 14px; color: var(--fg); font-weight: 600; }
+.result.simple .res-head { align-items: flex-start; }
+.result.simple > .box { margin: 8px 14px; }
+.tbl-notes { margin: 10px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.45; color: var(--fg2); display: grid; gap: 4px; }
+.res-actions .btn.small { flex: 1; }
+.tbl.big td:first-child { white-space: nowrap; }

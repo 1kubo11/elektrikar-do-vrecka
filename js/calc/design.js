@@ -6,7 +6,7 @@ import {
   SQRT3, newResult, step, useRef, addDefault, note, check, missing, round, fmt, num,
   cosPhi as vCos, safely, largestRatingUpTo, smallestRatingAtLeast, resistancePerM,
 } from './core.js';
-import { ampacity, ampacityAll, isGroundMethod } from './ampacity.js';
+import { ampacity, ampacityAll, isGroundMethod, FOOTNOTE_TEXT } from './ampacity.js';
 import { voltageDrop, maxLengthByDrop, phaseFactor } from './voltdrop.js';
 import {
   currentFromPower, coordination, maxRatingForCable, deviceFamily, disconnectOptions,
@@ -332,6 +332,7 @@ export function modeA(i, lookup) {
     }
 
     useRef(r, chosen.ref);
+    if (chosen.foot) note(r, FOOTNOTE_TEXT[chosen.foot]);
     step(r, 'Zvolený prierez', 'najmenší S, ktorý splní Iz, úbytok, odpojenie aj skrat',
       `Iz = ${fmt(chosen.iz, 1)} A ≥ ${fmt(izNeeded, 1)} A`, `${chosen.S} mm²`);
 
@@ -370,6 +371,8 @@ export function modeA(i, lookup) {
       tPerm: chosen.loop?.tPerm,
       zsMax: chosen.loop?.zsMax,
       neutral: nAdv.text,
+      foot: chosen.foot,
+      de25: chosen.de25,
       selectivity: sel,
     };
     r.value = chosen.S;
@@ -436,6 +439,9 @@ export function modeB(i, lookup) {
 
     r.iz = amp.iz;
     r.In = mx.In;
+    r.foot = amp.footnote;
+    r.de25 = amp.de25;
+    note(r, `Keď sú na obvode zásuvky, istič môže byť najviac ${Math.min(16, mx.In)} A — chráni aj zásuvky, ktoré sú na 16 A (DIN VDE 0298-4, poznámka k tabuľke ističov).`);
     r.value = mx.In;
     r.unit = 'A';
     r.headline = `Najviac ${device}${mx.In} A pri Iz = ${fmt(amp.iz, 1)} A`;
@@ -557,7 +563,7 @@ export function modeD(i, lookup) {
           limitedBy: ml.limitedBy,
         };
       }
-      rows.push({ S: row.S, izTable: row.izTable, iz: row.iz, In: mx.In, lengths });
+      rows.push({ S: row.S, izTable: row.izTable, iz: row.iz, In: mx.In, lengths, de25: row.de25, foot: row.foot });
     }
     r.rows = rows;
     r.headline = `${material} ${insulation}, uloženie ${method}, ${loadedCores} zaťažené žily, ${phases}f`;

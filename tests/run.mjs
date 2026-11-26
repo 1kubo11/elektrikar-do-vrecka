@@ -146,8 +146,8 @@ t('každý overený dataset má uvedený aspoň jeden zdroj', () => {
 });
 
 t('Nemecko má pri 1,5 mm² v zateplenej stene 15,5 A, IEC/STN menej', () => {
-  const de = ampacity({ S: 1.5, material: 'Cu', insulation: 'PVC', method: 'A1', loadedCores: 2, country: 'DE' }, L);
-  const sk = ampacity({ S: 1.5, material: 'Cu', insulation: 'PVC', method: 'A1', loadedCores: 2, country: 'SK' }, L);
+  const de = ampacity({ S: 1.5, material: 'Cu', insulation: 'PVC', method: 'A1', loadedCores: 2, country: 'DE', ambient: 30 }, L);
+  const sk = ampacity({ S: 1.5, material: 'Cu', insulation: 'PVC', method: 'A1', loadedCores: 2, country: 'SK', ambient: 30 }, L);
   near(de.izTable, 15.5, 0.001, 'DE A1 1,5 mm²');
   near(sk.izTable, 14.5, 0.001, 'SK A1 1,5 mm²');
   ok(de.refs.some((x) => x.datasetId === 'izPvcDE' && x.verified), 'DE hodnota má byť z overenej nemeckej odchýlky');
@@ -201,7 +201,7 @@ t('wallbox 11 kW v Nemecku: stačí ohlásiť, ale platí § 14a', () => {
 console.log('\n── Opravy po kontrole 17. 11. 2026 ──');
 
 t('3. harmonická sa započíta do únosnosti (IEC E.52.1)', () => {
-  const q = { S: 10, material: 'Cu', insulation: 'PVC', method: 'B2', loadedCores: 3 };
+  const q = { S: 10, material: 'Cu', insulation: 'PVC', method: 'B2', loadedCores: 3, ambient: 30 };
   near(ampacity({ ...q }, L).kHarm, 1, 1e-9, 'bez zadania');
   near(ampacity({ ...q, thd: 10 }, L).kHarm, 1, 1e-9, '10 %');
   near(ampacity({ ...q, thd: 25 }, L).kHarm, 0.86, 1e-9, '25 %');
@@ -244,6 +244,59 @@ t('vydania noriem: dohľadané a s odkazom na záznam', () => {
   eq(by['STN 33 2000-4-43'].edition, '07/2024', 'STN 33 2000-4-43');
   ok(by['STN 33 2000-5-52'].note.includes('A12') && by['STN 33 2000-5-52'].note.includes('31. 1. 2028'), 'chýba stav zmien A12 a A1');
   for (const x of STANDARDS) if (x.found && x.id.startsWith('STN')) ok(x.url, `${x.id} nemá odkaz na záznam ÚNMS`);
+});
+
+/* ═══════════════ 2d. NEMECKÁ TABUĽKA PRE 25 °C (26. 11. 2026) ═══════════════ */
+console.log('\n── Nemecká tabuľka ističov pre 25 °C ──');
+
+t('Nemecko: istič ku každému prierezu presne podľa DIN VDE 0298-4 (25 °C)', () => {
+  const MCB = [6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125];
+  const din = DATASETS.izPvcDE25.data;
+  // In z tabuľky DIN = najväčší istič z radu, ktorý nepresiahne Iz (35 A nie je istič → 32 A)
+  let n = 0;
+  for (const [m, mats] of Object.entries(din)) for (const [cores, tab] of Object.entries(mats.Cu)) for (const [S, iz] of Object.entries(tab)) {
+    const r = modeB({ S: Number(S), device: 'B', material: 'Cu', insulation: 'PVC', method: m, phases: cores === '3' ? 3 : 1, loadedCores: Number(cores), country: 'DE' }, L);
+    eq(r.In, MCB.filter((x) => x <= iz).pop(), `${m} ${cores} žily ${S} mm²`);
+    n++;
+  }
+  eq(n, 108, 'počet buniek tabuľky');
+});
+
+t('typické nemecké prípady: 5×1,5 → B16, 5×10 → B50, 5×16 → B63 (v trubke)', () => {
+  const q = { device: 'B', material: 'Cu', insulation: 'PVC', method: 'B2', phases: 3, loadedCores: 3, country: 'DE' };
+  eq(modeB({ ...q, S: 1.5 }, L).In, 16, '5×1,5');
+  eq(modeB({ ...q, S: 10 }, L).In, 50, '5×10');
+  eq(modeB({ ...q, S: 16 }, L).In, 63, '5×16');
+});
+
+t('nemecká 25 °C tabuľka sa nepoužije pri zväzku ani pri inej teplote', () => {
+  const q = { S: 1.5, material: 'Cu', insulation: 'PVC', method: 'B2', loadedCores: 3, country: 'DE' };
+  eq(ampacity(q, L).de25, true, 'bežné podmienky');
+  eq(ampacity({ ...q, circuits: 2 }, L).de25, false, 'zväzok 2 káblov');
+  eq(ampacity({ ...q, ambient: 30 }, L).de25, false, '30 °C');
+  eq(ampacity({ ...q, country: 'SK' }, L).de25, false, 'Slovensko');
+  near(ampacity({ ...q, circuits: 2 }, L).iz, 15 * 1.06 * 0.8, 1e-9, 'zväzok: z tabuľky 30 °C × 1,06 × 0,80');
+  ok(ampacity(q, L).defaults.some((d) => d.what === 'teplota okolia' && d.value === '25 °C'), 'predvolených 25 °C nie je vypísaných');
+});
+
+t('poznámky normy: 1,5 mm² v zateplenej stene a drevená stena', () => {
+  const a = ampacity({ S: 1.5, material: 'Cu', insulation: 'PVC', method: 'A1', loadedCores: 2, country: 'DE' }, L);
+  eq(a.footnote, 'thermal13', 'A1 1,5 mm²');
+  ok(a.notes.some((x) => x.includes('13 A')), 'chýba poznámka o 13 A');
+  const c = ampacity({ S: 4, material: 'Cu', insulation: 'PVC', method: 'C', loadedCores: 3, country: 'DE' }, L);
+  eq(c.footnote, 'woodWall', 'C 4 mm² 3 žily');
+});
+
+t('Aký istič? pripomenie, že zásuvky sú najviac na 16 A', () => {
+  const r = modeB({ S: 2.5, device: 'B', material: 'Cu', insulation: 'PVC', method: 'B2', phases: 1, country: 'DE' }, L);
+  eq(r.In, 20, 'kábel unesie B20');
+  ok(r.notes.some((x) => x.includes('zásuvky') && x.includes('16 A')), 'chýba poznámka o zásuvkách');
+});
+
+t('wallbox 11 kW: najmenej 2,5 mm² aj keď by vyšlo 1,5', () => {
+  const r = wallbox({ powerClass: 11, L: 10, country: 'DE', Ze: 0.3 }, L);
+  eq(r.design.S, 2.5, 'prierez');
+  ok(r.defaults.some((d) => d.what === 'wallbox'), 'minimum nie je vypísané');
 });
 
 /* ═══════════════ 3. Iz A KOREKCIE ═══════════════ */
@@ -439,7 +492,7 @@ t('minimálny prierez neznižuje návrh, keď výpočet žiada viac', () => {
 console.log('\n── Režim B: aké najväčšie istenie ──');
 
 t('2,5 mm² Cu PVC B2 3 žily → B20 (Iz = 20 A)', () => {
-  const r = modeB({ S: 2.5, device: 'B', material: 'Cu', insulation: 'PVC', method: 'B2', phases: 3 }, L);
+  const r = modeB({ S: 2.5, device: 'B', material: 'Cu', insulation: 'PVC', method: 'B2', phases: 3, country: 'SK' }, L);
   near(r.iz, 20, 0.001, 'Iz');
   eq(r.In, 20, 'najväčšie istenie');
 });
@@ -512,7 +565,7 @@ t('tabuľka má riadok pre každý prierez s Iz, istením a dĺžkami', () => {
   ok(r.rows.length >= 10, `málo riadkov: ${r.rows.length}`);
   const row = r.rows.find((x) => x.S === 2.5);
   ok(row, 'chýba riadok 2,5 mm²');
-  near(row.iz, 23, 0.001, 'Iz pre 2,5 mm² B2 2 žily');
+  near(row.iz, 24, 0.001, 'Iz pre 2,5 mm² B2 2 žily (nemecká tabuľka 25 °C)');
   eq(row.In, 20, 'istenie pre 2,5 mm²');
   ok(row.lengths.max > 0, 'chýba maximálna dĺžka');
   ok(row.lengths.limitedBy, 'chýba, čo obmedzuje');

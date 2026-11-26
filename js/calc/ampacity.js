@@ -63,6 +63,32 @@ const GROUP_LABEL = {
   buriedDucts: 'v chráničkách v zemi',
 };
 
+/* ───────── nemecká tabuľka pre bežné podmienky (25 °C, bez zoskupenia) ───────── */
+
+export const FOOTNOTE_TEXT = {
+  thermal13: 'Ak je kábel v zateplenej stene tepelne nepriaznivo (napr. obalený izoláciou zo všetkých strán), daj podľa DIN istič 13 A.',
+  woodWall: 'Na drevenej stene daj podľa DIN o jeden stupeň menší istič.',
+};
+
+/** Platí nemecká tabuľka pre 25 °C? Len Nemecko, meď, PVC, vo vzduchu, 25 °C, kábel nejde vo zväzku. */
+export function de25Applies(lookup, { country, insulation, material, method, ambient, circuits }) {
+  if (country !== 'DE' || insulation !== 'PVC' || material !== 'Cu' || isGroundMethod(method)) return false;
+  if (Number(ambient) !== 25 || Number(circuits) !== 1) return false;
+  return !lookup.get('izPvcDE25', [method]).missing;
+}
+
+/** Tabuľková hodnota Iz pre prierez — z nemeckej 25 °C tabuľky, alebo z reťazca pre 30 °C. */
+function baseIz(lookup, q, S, useDe25) {
+  if (useDe25) {
+    const got = lookup.get('izPvcDE25', [q.method, 'Cu', String(q.loadedCores), String(S)]);
+    if (!got.missing) {
+      const foot = lookup.dataset('izPvcDE25').footnotes?.[`${q.method}.${q.loadedCores}.${S}`];
+      return { ...got, de25: true, foot };
+    }
+  }
+  return { ...izLookup(lookup, q, S), de25: false };
+}
+
 /** Korekčný súčiniteľ na teplotu. */
 export function tempFactor(lookup, { insulation, method, ambient }) {
   const dsId = isGroundMethod(method) ? 'derateAmbientGround' : 'derateAmbientAir';
@@ -107,9 +133,17 @@ export function ampacity(i, lookup, r = newResult('Prúdová zaťažiteľnosť I
 
   let ambient = i.ambient;
   if (ambient === undefined || ambient === '' || ambient === null) {
-    ambient = ground ? 20 : 30;
-    addDefault(r, ground ? 'teplota zeme' : 'teplota okolia', `${ambient} °C`,
-      'nezadaná — použitá referenčná teplota tabuľky');
+    if (ground) {
+      ambient = 20;
+      addDefault(r, 'teplota zeme', '20 °C', 'nezadaná — referenčná teplota tabuľky');
+    } else if (country === 'DE') {
+      ambient = 25;
+      addDefault(r, 'teplota okolia', '25 °C',
+        'nezadaná — v Nemecku sa pre bežné podmienky počíta s 25 °C (DIN VDE 0298-4); pri teplejšom mieste ju zmeň');
+    } else {
+      ambient = 30;
+      addDefault(r, 'teplota okolia', '30 °C', 'nezadaná — referenčná teplota tabuľky (STN / IEC)');
+    }
   } else {
     ambient = Number(ambient);
   }
@@ -157,9 +191,12 @@ export function ampacity(i, lookup, r = newResult('Prúdová zaťažiteľnosť I
   }
   r.kHarm = kH;
 
+  const useDe25 = de25Applies(lookup, { country, insulation, material, method, ambient, circuits });
+  r.useDe25 = useDe25;
+
   if (S !== undefined && S !== '' && S !== null) {
     const sNum = Number(S);
-    const baseGot = izLookup(lookup, q, sNum);
+    const baseGot = baseIz(lookup, q, sNum, useDe25);
     if (baseGot.missing) {
       missing(r, `Iz pre prierez ${sNum} mm² v tejto tabuľke`);
       note(r, `Prierez ${sNum} mm² nie je v tabuľke. Dostupné: ${r.sections.join(', ')} mm².`);
@@ -168,20 +205,27 @@ export function ampacity(i, lookup, r = newResult('Prúdová zaťažiteľnosť I
     const base = baseGot.value;
     const tabRef = baseGot.ref;
     useRef(r, tabRef);
-    const kt = kT.factor ?? 1;
-    const kg = kG.factor ?? 1;
+    /* nemecká tabuľka je už prepočítaná na 25 °C a platí len bez zoskupenia */
+    const kt = baseGot.de25 ? 1 : (kT.factor ?? 1);
+    const kg = baseGot.de25 ? 1 : (kG.factor ?? 1);
     const iz = base * kt * kg * kH;
+    r.de25 = baseGot.de25;
+    r.footnote = baseGot.foot;
+    if (baseGot.foot) note(r, FOOTNOTE_TEXT[baseGot.foot]);
 
-    step(r, 'Tabuľková zaťažiteľnosť',
+    step(r, baseGot.de25 ? 'Zaťažiteľnosť z nemeckej tabuľky pre 25 °C' : 'Tabuľková zaťažiteľnosť',
       `Iz_tab (${insulation}, ${material}, ${method}, ${loadedCores} žily, ${sNum} mm²)`,
       tabRef?.overridden ? 'ručne upravená hodnota' : '—', `${fmt(base, 1)} A`,
       `${tabRef.standard} — ${tabRef.table}${tabRef.verified ? '' : ' (NEOVERENÉ)'}`);
-    step(r, 'Korekcia na teplotu',
+    if (baseGot.de25) {
+      step(r, 'Teplota a zoskupenie', 'tabuľka platí pri 25 °C a bez zoskupenia — súčinitele sa nepoužijú',
+        `${ambient} °C, ${circuits} obvod`, '1,000');
+    } else step(r, 'Korekcia na teplotu',
       'k_teplota',
       `${ground ? 'zem' : 'vzduch'} ${ambient} °C → tabuľka ${kT.usedKey} °C (ref. ${kT.refTemp} °C)`,
       `${fmt(kt, 3)}`,
       kT.ref ? `${kT.ref.standard} — ${kT.ref.table}` : '');
-    step(r, 'Korekcia na zoskupenie',
+    if (!baseGot.de25) step(r, 'Korekcia na zoskupenie',
       'k_zoskupenie',
       `${circuits} obvod(ov), typ "${kG.type}" → tabuľka ${kG.usedKey}`,
       `${fmt(kg, 3)}`,
@@ -224,9 +268,10 @@ export function ampacityAll(i, lookup) {
   };
   const out = [];
   for (const S of probe.sections || []) {
-    const got = izLookup(lookup, q, S);
+    const got = baseIz(lookup, q, S, probe.useDe25);
     if (got.missing) continue;
-    out.push({ S, izTable: got.value, iz: got.value * (probe.kTemp ?? 1) * (probe.kGroup ?? 1) * (probe.kHarm ?? 1), ref: got.ref });
+    const k = got.de25 ? (probe.kHarm ?? 1) : (probe.kTemp ?? 1) * (probe.kGroup ?? 1) * (probe.kHarm ?? 1);
+    out.push({ S, izTable: got.value, iz: got.value * k, ref: got.ref, de25: got.de25, foot: got.foot });
   }
   return { list: out, probe };
 }

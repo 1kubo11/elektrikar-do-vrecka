@@ -30,6 +30,8 @@ export function wallbox(i, lookup) {
       phases,
       cos: 1,
       circuitPurpose: 'wallbox',
+      /* trvalá záťaž celé hodiny — menej než 2,5 mm² sa v praxi nedáva */
+      minSection: i.minSection ?? 2.5,
       device: i.device || 'B',
       material: i.material || 'Cu',
       insulation: i.insulation || 'PVC',
@@ -49,6 +51,9 @@ export function wallbox(i, lookup) {
     (design.missing || []).forEach((m) => missing(r, m));
     (design.steps || []).forEach((s) => r.steps.push(s));
 
+    if ((i.minSection ?? 2.5) > 0) {
+      addDefault(r, 'wallbox', 'najmenej 2,5 mm²', 'zvyk z praxe pri trvalom nabíjaní, nie výsledok výpočtu ani citát normy');
+    }
     r.design = design.chosen;
     r.designResult = design;
 

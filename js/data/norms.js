@@ -13,8 +13,8 @@
  * o ňu opiera, nikdy nebude zelený.
  */
 
-export const DATA_VERSION = '2026.11.17';
-export const CHECKED = '2026-11-17';
+export const DATA_VERSION = '2026.11.26';
+export const CHECKED = '2026-11-26';
 
 /* ───────────────────────── zdroje ───────────────────────── */
 
@@ -268,6 +268,64 @@ export const DATASETS = {
     data: {
       A1: { Cu: { 2: { 1.5: 15.5 } } },
       A2: { Cu: { 2: { 1.5: 15.5 } } },
+    },
+  },
+
+  /** Nemecká tabuľka pre bežné podmienky: 25 °C, bez zoskupenia (DIN VDE 0298-4). */
+  izPvcDE25: {
+    id: 'izPvcDE25',
+    title: 'zaťažiteľnosť pri 25 °C (nemecká tabuľka pre bežné podmienky)',
+    country: 'DE',
+    standard: 'DIN VDE 0298-4:2023-06',
+    edition: '2023-06',
+    table: 'tab. A.1/A.2 — meď, PVC, 25 °C, bez zoskupenia (v príručke ABB tab. 3)',
+    verified: true,
+    sources: ['abb2026', 'abb'],
+    note:
+      'DIN VDE 0298-4 má pre nemecké bežné podmienky tabuľku prepočítanú na 25 °C ' +
+      's priradením ističov. Platí len pri 25 °C a keď kábel nejde vo zväzku s inými; ' +
+      'inak sa počíta z tabuľky pre 30 °C so súčiniteľmi. Všetkých 108 hodnôt je ' +
+      'porovnaných s príručkou ABB 2026 (rovnaké aj vo vydaní 2018). Poznámky normy: ' +
+      'pri 1,5 mm² v zateplenej stene a tepelne nepriaznivom uložení istiť 13 A; ' +
+      'pri niektorých kombináciách na drevenej stene o stupeň menší istič.',
+    footnotes: {"A1.2.1.5": "thermal13", "A2.2.1.5": "thermal13", "C.3.4": "woodWall", "B2.3.10": "woodWall", "C.3.10": "woodWall"},
+    data: {
+      A1: {
+        Cu: {
+          2: { 1.5: 16.5, 2.5: 21, 4: 28, 6: 36, 10: 49, 16: 65, 25: 85, 35: 105, 50: 126 },
+          3: { 1.5: 14.5, 2.5: 19, 4: 25, 6: 33, 10: 45, 16: 59, 25: 77, 35: 94, 50: 114 },
+        },
+      },
+      A2: {
+        Cu: {
+          2: { 1.5: 16.5, 2.5: 19.5, 4: 27, 6: 34, 10: 46, 16: 60, 25: 80, 35: 98, 50: 117 },
+          3: { 1.5: 14, 2.5: 18.5, 4: 24, 6: 31, 10: 41, 16: 55, 25: 72, 35: 88, 50: 105 },
+        },
+      },
+      B1: {
+        Cu: {
+          2: { 1.5: 18.5, 2.5: 25, 4: 34, 6: 43, 10: 60, 16: 81, 25: 107, 35: 133, 50: 160 },
+          3: { 1.5: 16.5, 2.5: 22, 4: 30, 6: 38, 10: 53, 16: 72, 25: 94, 35: 117, 50: 142 },
+        },
+      },
+      B2: {
+        Cu: {
+          2: { 1.5: 17.5, 2.5: 24, 4: 32, 6: 40, 10: 55, 16: 73, 25: 95, 35: 118, 50: 141 },
+          3: { 1.5: 16, 2.5: 21, 4: 29, 6: 36, 10: 50, 16: 66, 25: 85, 35: 105, 50: 125 },
+        },
+      },
+      C: {
+        Cu: {
+          2: { 1.5: 21, 2.5: 29, 4: 38, 6: 49, 10: 67, 16: 90, 25: 119, 35: 146, 50: 178 },
+          3: { 1.5: 18.5, 2.5: 25, 4: 35, 6: 43, 10: 63, 16: 81, 25: 102, 35: 126, 50: 153 },
+        },
+      },
+      E: {
+        Cu: {
+          2: { 1.5: 23, 2.5: 32, 4: 42, 6: 54, 10: 74, 16: 100, 25: 126, 35: 157, 50: 191 },
+          3: { 1.5: 19.5, 2.5: 27, 4: 36, 6: 46, 10: 64, 16: 85, 25: 107, 35: 134, 50: 162 },
+        },
+      },
     },
   },
 

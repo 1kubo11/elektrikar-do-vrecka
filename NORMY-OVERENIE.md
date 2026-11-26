@@ -7,6 +7,31 @@ zdrojmi, ktoré normy citujú. Aktuálny stav je v `js/data/norms.js` (verzia d�
 
 ---
 
+## Ističe k prierezom — nemecká tabuľka pre 25 °C (26. 11. 2026)
+
+**Problém:** v Nemecku dávala aplikácia v 31 zo 108 prípadov o jeden istič menej, než
+predpisuje DIN VDE 0298-4 (napr. NYM 5×1,5 v trubke B13 namiesto B16, 5×10 B40 namiesto B50,
+5×16 B50 namiesto B63). Príčina: počítala s medzinárodnou referenčnou teplotou 30 °C, kým
+DIN VDE 0298-4 má pre bežné nemecké podmienky tabuľku prepočítanú na **25 °C** s priradením
+ističov (tab. A.1/A.2; v príručke ABB tab. 3 — „den in Deutschland üblichen
+Betriebsbedingungen“).
+
+**Oprava:** nový dataset `izPvcDE25` — 108 hodnôt Iz vytiahnutých programom z príručky ABB 2026
+(rovnaké vo vydaní 2018). V Nemecku je predvolená teplota 25 °C; keď kábel nejde vo zväzku a je to
+meď s PVC vo vzduchu, berie sa priamo táto tabuľka. Pri zväzku alebo inej teplote sa podľa DIN
+počíta z tabuľky pre 30 °C so súčiniteľmi. Test prejde všetkých 108 buniek: aplikácia dáva presne
+istič z tabuľky DIN (35 A, ktorý ako istič neexistuje, nahradí 32 A). Slovensko ostáva pri 30 °C
+(referenčná teplota STN / IEC).
+
+Popri tom:
+- poznámky normy sa zobrazia pri výsledku: 1,5 mm² v zateplenej stene pri nepriaznivom uložení
+  → 13 A; niektoré prípady na drevenej stene → o stupeň menší istič,
+- „Aký istič?“ a tabuľka pripomínajú, že zásuvky sa istia najviac na 16 A (poznámka 1 k tabuľke DIN),
+- wallbox najmenej 2,5 mm² — podľa 25 °C tabuľky by 11 kW vyšlo na 5×1,5 bez rezervy, čo sa pri
+  hodinovom nabíjaní v praxi nedáva (vypísané ako zvyk z praxe, nie norma).
+
+---
+
 ## Kontrola 17.–18. 11. 2026 (nezávislá od pôvodného prieskumu)
 
 ### Ako som kontroloval

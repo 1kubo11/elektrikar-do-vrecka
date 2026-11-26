@@ -20,6 +20,7 @@ function plainDefault(d) {
   if (w.startsWith('Ze')) return 'sieť je bežná (odhad — nemeral si ju)';
   if (w === 'izolácia') return 'kábel má PVC izoláciu';
   if (w === 'zásuvky') return `na zásuvky dávam ${d.value}, aj keby vyšlo menej (zvyk z praxe)`;
+  if (w === 'wallbox') return `na wallbox dávam ${d.value}, aj keby vyšlo menej (trvalé nabíjanie)`;
   if (w.startsWith('prúd pre úbytok')) return 'obvod pôjde naplno';
   if (w === 'cos φ' && /orientačn/.test(d.why)) return 'cos φ som odhadol';
   if (w.startsWith('účinnosť')) return 'účinnosť som odhadol';
@@ -44,13 +45,22 @@ function renderSimple(r) {
         : g.kind === 'warn' ? 'Ešte skontroluj'
           : 'Vyhovuje';
 
-  const checkList = checks.length ? `<ul class="checks plain">
-    ${checks.map((c) => {
+  const listOf = (arr) => (arr.length ? `<ul class="checks plain">
+    ${arr.map((c) => {
       const cls = c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'unk';
       const ico = c.ok === true ? '✓' : c.ok === false ? '✕' : '?';
       return `<li class="chk ${cls}"><span class="chk-ico">${ico}</span><span>${esc(c.plain || c.label)}</span></li>`;
     }).join('')}
-  </ul>` : '';
+  </ul>` : '');
+  /* keď je všetko v poriadku, zoznam kontrol netreba čítať — je schovaný; pri probléme sa ukáže, čo neprešlo */
+  const problems = checks.filter((c) => c.ok !== true);
+  const okCount = checks.filter((c) => c.ok === true).length;
+  const summary = g.kind === 'ok' ? 'Kábel aj istič sú v poriadku.'
+    : g.kind === 'unverified' ? 'Vyhovuje, ale časť čísel nie je overená podľa normy — ber to orientačne.'
+      : '';
+  const checkList = g.kind === 'fail' || g.kind === 'missing' || g.kind === 'warn'
+    ? listOf(problems.length ? problems : checks) + (problems.length && okCount ? details(`Čo prešlo (${okCount})`, listOf(checks.filter((c) => c.ok === true))) : '')
+    : (checks.length ? details(`Čo som skontroloval (${checks.length})`, listOf(checks)) : '');
 
   /* pri chybe zadania (napr. chýba dĺžka) ukáž priamo správu */
   const message = g.kind === 'fail' && !hasFailedCheck && r.headline
@@ -73,21 +83,20 @@ function renderSimple(r) {
 
   /* ktoré hodnoty sa nepodarilo porovnať so zdrojom — menovite, nie všeobecne */
   const weak = [...new Set((r.refs || []).filter((x) => !x.verified).map((x) => x.title || x.datasetId))];
-  const unverified = g.kind === 'unverified' ? `<div class="soft-note">
-    Ber to ako orientačný výsledok. Pri tomto výpočte som použil hodnoty, ktoré sa mi nepodarilo porovnať so žiadnym zdrojom:
-    <ul>${weak.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
-    <a href="#/normy">Čo je overené a čo nie</a></div>` : '';
+  const unverified = g.kind === 'unverified' ? `<p class="soft-note">
+    Neoverené: ${weak.map(esc).join(', ')}. <a href="#/normy">Viac</a></p>` : '';
 
-  const okNote = g.kind === 'ok' ? `<p class="used-with">Hodnoty z tabuliek sú porovnané s verejnými zdrojmi, ktoré citujú platné normy.
-    <a href="#/normy">Ktoré normy</a></p>` : '';
+  const okNote = `<p class="used-with">Hodnoty z tabuliek sú porovnané s verejnými zdrojmi, ktoré citujú platné normy.
+    <a href="#/normy">Ktoré normy</a></p>`;
 
   const plainDefs = (r.defaults || []).map(plainDefault).filter(Boolean);
   const hiddenDefs = (r.defaults || []).length - plainDefs.length;
   const defs = r.defaults?.length ? `<p class="used-with">
-    <b>Počítal som s tým, že:</b> ${plainDefs.map(esc).join(' · ')}${
+    <b>S čím som počítal:</b> ${plainDefs.map(esc).join(' · ')}${
       hiddenDefs > 0 ? `${plainDefs.length ? ' · ' : ''}a ${hiddenDefs} ďalších bežných hodnôt (v podrobnostiach)` : ''}</p>` : '';
 
   const full = `
+    ${g.kind === 'ok' ? okNote : ''}
     ${r.headline ? `<p class="res-headline">${esc(r.headline)}</p>` : ''}
     <p class="res-reason">${esc(g.reason)}</p>
     ${renderChecks(r)}
@@ -100,20 +109,19 @@ function renderSimple(r) {
   return `<section class="result simple res-${g.color}">
     <header class="res-head">
       <span class="res-badge">${COLOR_ICON[g.color]}</span>
-      <div class="res-head-text"><p class="res-label">${esc(label)}</p></div>
+      <div class="res-head-text"><p class="res-label">${esc(label)}</p>${summary ? `<p class="res-sum">${esc(summary)}</p>` : ''}</div>
     </header>
     ${message}
     ${checkList}
     ${miss}
     ${fixes}
     ${unverified}
-    ${okNote}
     ${defs}
     ${details('Podrobnosti výpočtu', full)}
     <div class="res-actions">
-      <button type="button" class="btn" data-action="save-calc">Uložiť</button>
-      <button type="button" class="btn" data-action="share-text">Zdieľať</button>
-      <button type="button" class="btn" data-action="share-pdf">PDF</button>
+      <button type="button" class="btn small" data-action="save-calc">Uložiť</button>
+      <button type="button" class="btn small" data-action="share-text">Zdieľať</button>
+      <button type="button" class="btn small" data-action="share-pdf">PDF</button>
     </div>
   </section>`;
 }
